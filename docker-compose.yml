@@ -1,0 +1,22 @@
+services:
+  media-collection:
+    build: .
+    container_name: media-collection
+    restart: unless-stopped
+    ports:
+      - "8380:8380"   # HTTP
+      - "8443:8443"   # HTTPS (self-signed) – needed for live camera scanning on phones
+    environment:
+      # Hostnames/IPs the self-signed certificate should be valid for (comma separated)
+      TLS_HOSTNAMES: "192.168.0.70"
+      # Optional: require a password (any username) – recommended if reachable beyond your LAN
+      APP_PASSWORD: ""
+      # Optional API keys for title search of movies/games (free accounts):
+      TMDB_API_KEY: ""
+      TMDB_LANGUAGE: "de-DE"
+      RAWG_API_KEY: ""
+      GOOGLE_BOOKS_API_KEY: ""
+    volumes:
+      - media-data:/data
+volumes:
+  media-data:

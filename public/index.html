@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f2937">
+  <title>Media Collection</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <h1>Media Collection <small id="total"></small></h1>
+      <button id="menuBtn" class="icon-btn" aria-label="Menu">⋯</button>
+    </div>
+    <div class="search">
+      <input id="q" type="search" placeholder="Search title, author, ISBN…" autocomplete="off" enterkeyhint="search">
+      <button id="scanBtn" class="primary">📷 Scan</button>
+    </div>
+    <nav id="filters" class="chips"></nav>
+    <div class="sortrow">
+      <select id="sort" aria-label="Sort">
+        <option value="title">Sort: Title</option>
+        <option value="creator">Sort: Author / Artist</option>
+        <option value="year">Sort: Year</option>
+        <option value="added">Sort: Recently added</option>
+      </select>
+    </div>
+  </header>
+
+  <main>
+    <div id="notOwned" class="banner hidden"></div>
+    <ul id="list" class="list"></ul>
+    <p id="empty" class="empty hidden"></p>
+  </main>
+
+  <button id="addBtn" class="fab" aria-label="Add item">＋</button>
+
+  <!-- Scanner -->
+  <dialog id="scanDlg" class="sheet">
+    <div class="sheet-head">
+      <h2>Scan barcode</h2>
+      <button class="icon-btn" data-close aria-label="Close">✕</button>
+    </div>
+    <div id="reader"></div>
+    <p id="scanHint" class="hint">Point the camera at the barcode (EAN / UPC / ISBN).</p>
+    <div class="row">
+      <label class="btn">📸 Use a photo instead<input id="photoInput" type="file" accept="image/*" capture="environment" hidden></label>
+    </div>
+    <form id="manualCode" class="row">
+      <input name="code" inputmode="numeric" placeholder="…or type the barcode / ISBN" autocomplete="off">
+      <button>Check</button>
+    </form>
+    <div id="fileReader" hidden></div>
+  </dialog>
+
+  <!-- Scan result -->
+  <dialog id="resultDlg" class="sheet">
+    <div class="sheet-head">
+      <h2 id="resultTitle">Result</h2>
+      <button class="icon-btn" data-close aria-label="Close">✕</button>
+    </div>
+    <div id="resultBody"></div>
+    <div class="row actions" id="resultActions"></div>
+  </dialog>
+
+  <!-- Add / edit -->
+  <dialog id="itemDlg" class="sheet">
+    <form id="itemForm" method="dialog">
+      <div class="sheet-head">
+        <h2 id="itemTitle">Add item</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+      </div>
+      <div id="formWarning" class="banner warn hidden"></div>
+      <div class="cover-edit">
+        <img id="coverPreview" alt="">
+        <div>
+          <label class="btn">📷 Cover photo<input id="coverInput" type="file" accept="image/*" capture="environment" hidden></label>
+          <button type="button" id="coverClear" class="link">Remove cover</button>
+        </div>
+      </div>
+      <label>Type
+        <select name="type" id="typeSelect"></select>
+      </label>
+      <label>Barcode / ISBN
+        <span class="inline">
+          <input name="barcode" inputmode="numeric" autocomplete="off">
+          <button type="button" id="lookupBtn">Look up</button>
+        </span>
+      </label>
+      <label>Title *
+        <span class="inline">
+          <input name="title" required autocomplete="off">
+          <button type="button" id="searchOnlineBtn">Search online</button>
+        </span>
+      </label>
+      <div id="onlineResults" class="candidates"></div>
+      <label><span id="creatorLabel">Author</span><input name="creator" autocomplete="off"></label>
+      <div class="grid2">
+        <label>Year<input name="year" inputmode="numeric" autocomplete="off"></label>
+        <label>Format<input name="format" list="formatList" autocomplete="off"></label>
+      </div>
+      <datalist id="formatList"></datalist>
+      <label id="issueField">Issue<input name="issue" placeholder="e.g. 3/2024" autocomplete="off"></label>
+      <label><span id="publisherLabel">Publisher</span><input name="publisher" autocomplete="off"></label>
+      <label>Location<input name="location" placeholder="e.g. Living room shelf" list="locationList" autocomplete="off"></label>
+      <datalist id="locationList"></datalist>
+      <label>Notes<textarea name="notes" rows="2"></textarea></label>
+      <input type="hidden" name="cover_url">
+      <input type="hidden" name="work_id">
+      <p id="formStatus" class="hint"></p>
+      <div class="row actions">
+        <button type="button" id="deleteBtn" class="danger">Delete</button>
+        <span class="spacer"></span>
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="primary" id="saveBtn">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Menu -->
+  <dialog id="menuDlg" class="sheet">
+    <div class="sheet-head">
+      <h2>Menu</h2>
+      <button class="icon-btn" data-close aria-label="Close">✕</button>
+    </div>
+    <div class="menu">
+      <a class="btn" href="/api/export?format=csv">⬇️ Export CSV (Excel)</a>
+      <a class="btn" href="/api/export?format=json">⬇️ Export JSON (backup)</a>
+      <label class="btn">⬆️ Import CSV / JSON<input id="importInput" type="file" accept=".csv,.json,text/csv,application/json" hidden></label>
+      <p class="hint">CSV columns: type, title, creator, year, format, barcode, publisher, issue, location, notes.
+        Type is one of book, movie, music, game, magazine, other.</p>
+      <div id="providers" class="hint"></div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="vendor/html5-qrcode.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

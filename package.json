@@ -1,0 +1,20 @@
+{
+  "name": "media-collection",
+  "version": "1.0.0",
+  "description": "Self-hosted catalogue of your books, movies, music, games and magazines",
+  "main": "server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "better-sqlite3": "^12.11.1",
+    "express": "^5.3.0",
+    "html5-qrcode": "^2.3.8",
+    "selfsigned": "^5.5.0"
+  }
+}
