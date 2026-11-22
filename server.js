@@ -113,8 +113,8 @@ function findSimilar(ref, excludeId = null) {
     return !words.size || !rw.size || [...words].some((w) => rw.has(w));
   };
   const rows = db
-    .prepare('SELECT * FROM items WHERE (type = ? OR work_id = ?) AND id IS NOT ?')
-    .all(ref.type || '', ref.work_id || '', excludeId);
+    .prepare('SELECT * FROM items WHERE type = ? AND id IS NOT ?')
+    .all(ref.type || '', excludeId);
   return rows
     .filter((r) => {
       if (ref.barcode && r.barcode === ref.barcode) return false; // exact copies are reported separately

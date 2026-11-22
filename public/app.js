@@ -373,7 +373,9 @@ function openForm(item = {}) {
   state.editing = item.id || null;
   state.coverBlob = null;
   state.dupConfirmed = false;
-  for (const el of form.elements) if (el.name && el.name in item && item[el.name] != null) el.value = item[el.name];
+  // Set every field explicitly: form.reset() leaves hidden inputs (cover_url, work_id) untouched,
+  // which would otherwise carry over from the previously edited item.
+  for (const el of form.elements) if (el.name && el.name !== 'type') el.value = item[el.name] ?? '';
   form.type.value = TYPES[item.type] ? item.type : state.type || 'book';
   updateTypeFields();
   setCoverPreview(item.cover_url);
@@ -389,9 +391,10 @@ function openForm(item = {}) {
 
 // Fill the form from a lookup/search result without clobbering personal fields.
 function applyCandidate(c) {
-  for (const k of ['type', 'title', 'creator', 'year', 'format', 'publisher', 'cover_url', 'work_id']) {
+  for (const k of ['type', 'title', 'creator', 'year', 'format', 'publisher', 'cover_url']) {
     if (c[k] && form.elements[k]) form.elements[k].value = c[k];
   }
+  form.work_id.value = c.work_id || ''; // a different result is a different work
   if (c.barcode && !form.barcode.value) form.barcode.value = c.barcode;
   if (c.notes && !form.notes.value) form.notes.value = c.notes;
   if (c.cover_url) {
