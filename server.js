@@ -206,7 +206,7 @@ app.use((req, res, next) => {
       return next();
     }
   }
-  res.set('WWW-Authenticate', 'Basic realm="Media Collection"').status(401).send('Authentication required');
+  res.set('WWW-Authenticate', 'Basic realm="DIOT"').status(401).send('Authentication required');
 });
 
 app.use(express.json({ limit: '25mb' }));
@@ -399,9 +399,9 @@ app.get('/api/export', (req, res) => {
   const rows = db.prepare('SELECT * FROM items ORDER BY id').all().map(publicItem);
   const stamp = new Date().toISOString().slice(0, 10);
   if (req.query.format === 'csv') {
-    res.attachment(`media-collection-${stamp}.csv`).type('text/csv; charset=utf-8').send('﻿' + toCsv(rows));
+    res.attachment(`diot-${stamp}.csv`).type('text/csv; charset=utf-8').send('﻿' + toCsv(rows));
   } else {
-    res.attachment(`media-collection-${stamp}.json`).json(rows);
+    res.attachment(`diot-${stamp}.json`).json(rows);
   }
 });
 

@@ -1,9 +1,10 @@
 # Deployment settings only. Secrets (break-glass password, API keys) go in .env –
 # copy .env.example to .env. API keys can also be entered in the app under ⋯ → Settings.
+name: diot
 services:
-  media-collection:
+  diot:
     build: .
-    container_name: media-collection
+    container_name: diot
     restart: unless-stopped
     ports:
       - "8380:8380"   # HTTP
@@ -15,6 +16,8 @@ services:
       - path: .env
         required: false
     volumes:
-      - media-data:/data
+      - data:/data
 volumes:
-  media-data:
+  data:
+    # Existing volume, created before the app was renamed to DIOT – keep this name or your data is "gone".
+    name: mediacollection_media-data

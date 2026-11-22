@@ -1,5 +1,5 @@
 {
-  "name": "media-collection",
+  "name": "diot",
   "version": "1.0.0",
   "description": "Self-hosted catalogue of your books, movies, music, games and magazines",
   "main": "server.js",

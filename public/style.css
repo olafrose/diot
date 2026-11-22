@@ -27,6 +27,7 @@ header { position: sticky; top: 0; z-index: 5; background: var(--head); color: #
 .bar { display: flex; align-items: center; justify-content: space-between; }
 h1 { font-size: 1.15rem; margin: 0 0 8px; }
 h1 small { font-weight: normal; opacity: .7; }
+h1 .tagline { font-size: .8rem; }
 .search { display: flex; gap: 8px; }
 .search input { flex: 1; min-width: 0; font-size: 1.05rem; padding: 10px 12px; border-radius: 10px; border: 0; }
 .chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; }

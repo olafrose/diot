@@ -1,6 +1,6 @@
 {
-  "name": "Media Collection",
-  "short_name": "Collection",
+  "name": "DIOT – Do I Own This?",
+  "short_name": "DIOT",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f3f4f6",

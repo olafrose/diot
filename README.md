@@ -1,4 +1,4 @@
-# Media Collection
+# DIOT – Do I Own This?
 
 Self-hosted catalogue of the books, movies, music, games and magazines you own, so you can check in a store whether you already have something.
 
@@ -25,7 +25,7 @@ docker compose up -d --build     # http://<host>:8380 and https://<host>:8443
 
 Or without Docker (Node 20+): `npm install && npm start`.
 
-Your data lives in the `media-data` Docker volume (`/data`: SQLite DB, covers, TLS cert). Use **Export JSON** from the menu as a backup.
+Your data lives in the `mediacollection_media-data` Docker volume (the name is from before the app was renamed) (`/data`: SQLite DB, covers, TLS cert). Use **Export JSON** from the menu as a backup.
 
 ### Camera and HTTPS
 
