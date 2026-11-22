@@ -1,3 +1,5 @@
+# Deployment settings only. Secrets (break-glass password, API keys) go in .env –
+# copy .env.example to .env. API keys can also be entered in the app under ⋯ → Settings.
 services:
   media-collection:
     build: .
@@ -9,13 +11,9 @@ services:
     environment:
       # Hostnames/IPs the self-signed certificate should be valid for (comma separated)
       TLS_HOSTNAMES: "192.168.0.70"
-      # Optional: require a password (any username) – recommended if reachable beyond your LAN
-      APP_PASSWORD: ""
-      # Optional API keys for title search of movies/games (free accounts):
-      TMDB_API_KEY: ""
-      TMDB_LANGUAGE: "de-DE"
-      RAWG_API_KEY: ""
-      GOOGLE_BOOKS_API_KEY: ""
+    env_file:
+      - path: .env
+        required: false
     volumes:
       - media-data:/data
 volumes:

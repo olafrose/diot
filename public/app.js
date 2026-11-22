@@ -462,8 +462,8 @@ $('#searchOnlineBtn').addEventListener('click', async () => {
     const { results, errors } = await api(`/api/search-online?${new URLSearchParams({ q, type: form.type.value })}`);
     const providers = state.config?.providers || {};
     const missing =
-      (form.type.value === 'movie' && !providers.movies?.length) ? 'Set TMDB_API_KEY to search movies.' :
-      (form.type.value === 'game' && !providers.games?.length) ? 'Set RAWG_API_KEY to search games.' : '';
+      (form.type.value === 'movie' && !providers.movies?.length) ? 'Add a TMDB key under ⋯ → Settings to search movies.' :
+      (form.type.value === 'game' && !providers.games?.length) ? 'Add a RAWG key under ⋯ → Settings to search games.' : '';
     if (!results.length) {
       box.innerHTML = `<p class="hint">No results. ${missing} ${errors.map(esc).join('; ')}</p>`;
       return;
@@ -568,13 +568,111 @@ $('#importInput').addEventListener('change', async (e) => {
   }
 });
 
+// ---------- Settings ----------
+
+function renderProviders(p) {
+  state.config = { ...state.config, providers: p };
+  $('#providers').innerHTML = `<strong>Lookup sources:</strong> books: ${p.books.join(', ')}; music: ${p.music.join(', ')};
+    other barcodes: ${p.barcode.join(', ')}; movie search: ${p.movies.join(', ') || 'off (add a TMDB key in Settings)'};
+    game search: ${p.games.join(', ') || 'off (add a RAWG key in Settings)'}.`;
+}
+
+// Toasts sit behind open dialogs, so the settings page shows its messages inline.
+function settingsMessage(html, warn = false) {
+  const box = $('#settingsWarnings');
+  box.innerHTML = html;
+  box.classList.toggle('hidden', !html);
+  box.classList.toggle('warn', warn);
+}
+
+function renderSettings(s) {
+  renderProviders(s.providers);
+  $('#settingsFields').innerHTML = s.fields
+    .map((f) => {
+      const placeholder = f.secret ? (f.set ? `saved ${f.hint} – leave empty to keep` : 'not set') : '';
+      return `<div class="setting"><label>${esc(f.label)}
+        <input name="${f.key}" type="${f.secret ? 'password' : 'text'}" autocomplete="off" ${f.fromEnv ? 'disabled' : ''}
+          value="${f.secret ? '' : esc(f.value)}" placeholder="${esc(f.fromEnv ? `set in .env (${f.env}) ${f.hint}` : placeholder)}"></label>
+        <p class="hint">${esc(f.help)}${f.fromEnv ? ` <br>Set in the <code>.env</code> file as ${esc(f.env)} – change it there.` : ''}</p>
+        ${f.secret && f.set && !f.fromEnv ? `<button type="button" class="link" data-remove="${f.key}">Remove saved key</button>` : ''}
+      </div>`;
+    })
+    .join('');
+  const { set, breakGlass } = s.password;
+  $('#passwordStatus').innerHTML =
+    (set ? 'A password is set.' : breakGlass ? 'No app password set yet.' : '<strong>No password set</strong> – anyone on your network can open the app.') +
+    (breakGlass
+      ? ' The break-glass password from the <code>.env</code> file also always works, e.g. if you forget this one.'
+      : ' Tip: also set BREAK_GLASS_PASSWORD in the <code>.env</code> file, so you can get back in if you forget this password.');
+  $('#removePasswordBtn').classList.toggle('hidden', !set);
+  $('#passwordForm').reset();
+}
+
+$('#settingsBtn').addEventListener('click', async () => {
+  $('#menuDlg').close();
+  settingsMessage('');
+  try {
+    renderSettings(await api('/api/settings'));
+    openDialog($('#settingsDlg'));
+  } catch (e) {
+    toast(e.message);
+  }
+});
+
+async function saveSettings(changes) {
+  try {
+    const res = await api('/api/settings', { method: 'PUT', body: changes });
+    renderSettings(res);
+    settingsMessage(res.warnings.length ? res.warnings.map(esc).join('<br>') : 'Saved.', res.warnings.length > 0);
+  } catch (e) {
+    settingsMessage(esc(e.message), true);
+  }
+}
+
+$('#settingsForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const changes = {};
+  for (const input of e.target.querySelectorAll('#settingsFields input:not(:disabled)')) {
+    // An empty secret field means "keep the saved key"; removing is a separate button.
+    if (input.type === 'password' && !input.value.trim()) continue;
+    changes[input.name] = input.value.trim();
+  }
+  saveSettings(changes);
+});
+
+$('#settingsFields').addEventListener('click', (e) => {
+  const key = e.target.closest('[data-remove]')?.dataset.remove;
+  if (key) saveSettings({ [key]: '' });
+});
+
+$('#passwordForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { password, repeat } = e.target.elements;
+  if (password.value !== repeat.value) return settingsMessage("The two passwords don't match.", true);
+  if (!password.value) return settingsMessage('Enter a new password.', true);
+  try {
+    await api('/api/settings/password', { method: 'PUT', body: { password: password.value } });
+    settingsMessage('Password set. Reloading – your browser will ask for it (any username works).');
+    setTimeout(() => location.reload(), 2000);
+  } catch (err) {
+    settingsMessage(esc(err.message), true);
+  }
+});
+
+$('#removePasswordBtn').addEventListener('click', async () => {
+  if (!confirm('Remove the password? Anyone on your network could then open the app.')) return;
+  try {
+    renderSettings(await api('/api/settings/password', { method: 'PUT', body: { password: '' } }));
+    settingsMessage('Password removed.');
+  } catch (err) {
+    settingsMessage(esc(err.message), true);
+  }
+});
+
 // ---------- Start ----------
 
 api('/api/config').then((c) => {
   state.config = c;
-  const p = c.providers;
-  $('#providers').innerHTML = `<strong>Lookup sources:</strong> books: ${p.books.join(', ')}; music: ${p.music.join(', ')};
-    other barcodes: ${p.barcode.join(', ')}; movie search: ${p.movies.join(', ') || 'off (set TMDB_API_KEY)'};
-    game search: ${p.games.join(', ') || 'off (set RAWG_API_KEY)'}.`;
+  renderProviders(c.providers);
 });
 refresh();

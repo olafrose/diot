@@ -8,14 +8,18 @@ import Database from 'better-sqlite3';
 import express from 'express';
 import { ensureCert } from './lib/cert.js';
 import { codeKind, creatorWords, fold, mainTitleKey, normalizeCode, titleKey } from './lib/codes.js';
-import { USER_AGENT, enabledProviders, lookupCode, openLibraryWorkId, searchOnline } from './lib/lookup.js';
+import { USER_AGENT, enabledProviders, lookupCode, openLibraryWorkId, searchGames, searchMovies, searchOnline } from './lib/lookup.js';
+import {
+  SETTINGS, checkAppPassword, describeSettings, fromEnv, hasAppPassword, initSettings, setAppPassword, setSetting,
+} from './lib/settings.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
 const COVER_DIR = path.join(DATA_DIR, 'covers');
 const HTTP_PORT = Number(process.env.HTTP_PORT || 8380);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT || 8443);
-const APP_PASSWORD = process.env.APP_PASSWORD || '';
+// Always accepted when set, even after a password was set in the app — so you can't lock yourself out.
+const BREAK_GLASS_PASSWORD = process.env.BREAK_GLASS_PASSWORD || '';
 
 fs.mkdirSync(COVER_DIR, { recursive: true });
 
@@ -46,6 +50,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS items_type ON items(type);
   CREATE INDEX IF NOT EXISTS items_work ON items(work_id);
 `);
+initSettings(db);
 
 const TYPES = ['book', 'movie', 'music', 'game', 'magazine', 'other'];
 const FIELDS = ['type', 'title', 'creator', 'year', 'format', 'barcode', 'publisher', 'issue', 'cover_url', 'location', 'notes', 'work_id'];
@@ -175,18 +180,34 @@ async function cacheRemoteCover(id) {
 const app = express();
 app.disable('x-powered-by');
 
-if (APP_PASSWORD) {
-  const expected = crypto.createHash('sha256').update(APP_PASSWORD).digest();
-  app.use((req, res, next) => {
-    const [scheme, value] = (req.headers.authorization || '').split(' ');
-    if (scheme === 'Basic' && value) {
-      const pw = Buffer.from(value, 'base64').toString().split(':').slice(1).join(':');
-      const given = crypto.createHash('sha256').update(pw).digest();
-      if (crypto.timingSafeEqual(given, expected)) return next();
-    }
-    res.set('WWW-Authenticate', 'Basic realm="Media Collection"').status(401).send('Authentication required');
-  });
+// ---------- Login ----------
+// HTTP Basic auth (any username). A password is required as soon as either the in-app
+// password or the break-glass password from .env is set; both are accepted.
+
+function sameSecret(a, b) {
+  const ha = crypto.createHash('sha256').update(a).digest();
+  const hb = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
 }
+
+// scrypt is deliberately slow, so remember Authorization headers that already passed.
+const verifiedHeaders = new Set();
+
+app.use((req, res, next) => {
+  if (!BREAK_GLASS_PASSWORD && !hasAppPassword()) return next();
+  const header = req.headers.authorization || '';
+  if (verifiedHeaders.has(header)) return next();
+  const [scheme, value] = header.split(' ');
+  if (scheme === 'Basic' && value) {
+    const pw = Buffer.from(value, 'base64').toString().split(':').slice(1).join(':');
+    if ((BREAK_GLASS_PASSWORD && sameSecret(pw, BREAK_GLASS_PASSWORD)) || (hasAppPassword() && checkAppPassword(pw))) {
+      if (verifiedHeaders.size > 100) verifiedHeaders.clear();
+      verifiedHeaders.add(header);
+      return next();
+    }
+  }
+  res.set('WWW-Authenticate', 'Basic realm="Media Collection"').status(401).send('Authentication required');
+});
 
 app.use(express.json({ limit: '25mb' }));
 app.use(express.static(path.join(ROOT, 'public')));
@@ -197,6 +218,48 @@ app.get('/vendor/html5-qrcode.min.js', (req, res) =>
 
 app.get('/api/config', (req, res) => {
   res.json({ providers: enabledProviders(), httpsPort: HTTPS_PORT });
+});
+
+// ---------- Settings ----------
+
+const settingsPayload = () => ({
+  fields: describeSettings(),
+  password: { set: hasAppPassword(), breakGlass: Boolean(BREAK_GLASS_PASSWORD) },
+  providers: enabledProviders(),
+});
+
+app.get('/api/settings', (req, res) => res.json(settingsPayload()));
+
+// Body: { key: value } for the settings to change; '' removes a value. Keys not sent stay as they are.
+app.put('/api/settings', async (req, res) => {
+  const changed = [];
+  for (const [key, value] of Object.entries(req.body || {})) {
+    if (!SETTINGS[key]) throw httpError(400, `Unknown setting: ${key}`);
+    if (fromEnv(key)) throw httpError(400, `${SETTINGS[key].label} is set in the .env file and can only be changed there`);
+    setSetting(key, value);
+    changed.push(key);
+  }
+  // Try freshly entered keys right away so a typo shows up here, not later as "no results".
+  const warnings = [];
+  const tests = { tmdb_api_key: ['TMDB', searchMovies], rawg_api_key: ['RAWG', searchGames] };
+  for (const key of changed) {
+    if (!tests[key] || !req.body[key]) continue;
+    const [name, search] = tests[key];
+    try {
+      await search('star wars');
+    } catch (e) {
+      warnings.push(`${name} key didn't work (${e.message}). Check that it was copied completely.`);
+    }
+  }
+  res.json({ ...settingsPayload(), warnings });
+});
+
+app.put('/api/settings/password', (req, res) => {
+  const password = String(req.body?.password ?? '');
+  if (password && password.length < 6) throw httpError(400, 'Use at least 6 characters');
+  setAppPassword(password);
+  verifiedHeaders.clear(); // old password must not keep working
+  res.json(settingsPayload());
 });
 
 app.get('/api/stats', (req, res) => {

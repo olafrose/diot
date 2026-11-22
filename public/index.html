@@ -128,6 +128,7 @@
       <button class="icon-btn" data-close aria-label="Close">✕</button>
     </div>
     <div class="menu">
+      <button id="settingsBtn">⚙️ Settings</button>
       <a class="btn" href="/api/export?format=csv">⬇️ Export CSV (Excel)</a>
       <a class="btn" href="/api/export?format=json">⬇️ Export JSON (backup)</a>
       <label class="btn">⬆️ Import CSV / JSON<input id="importInput" type="file" accept=".csv,.json,text/csv,application/json" hidden></label>
@@ -135,6 +136,31 @@
         Type is one of book, movie, music, game, magazine, other.</p>
       <div id="providers" class="hint"></div>
     </div>
+  </dialog>
+
+  <!-- Settings -->
+  <dialog id="settingsDlg" class="sheet">
+    <div class="sheet-head">
+      <h2>Settings</h2>
+      <button class="icon-btn" data-close aria-label="Close">✕</button>
+    </div>
+    <form id="settingsForm">
+      <h3>Lookup services</h3>
+      <div id="settingsFields"></div>
+      <div id="settingsWarnings" class="banner warn hidden"></div>
+      <div class="row actions"><span class="spacer"></span><button class="primary">Save</button></div>
+    </form>
+    <form id="passwordForm">
+      <h3>Password</h3>
+      <p id="passwordStatus" class="hint"></p>
+      <label>New password<input name="password" type="password" autocomplete="new-password" minlength="6"></label>
+      <label>Repeat new password<input name="repeat" type="password" autocomplete="new-password"></label>
+      <div class="row actions">
+        <button type="button" id="removePasswordBtn" class="danger">Remove password</button>
+        <span class="spacer"></span>
+        <button class="primary">Set password</button>
+      </div>
+    </form>
   </dialog>
 
   <div id="toast" class="toast hidden"></div>

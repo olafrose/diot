@@ -12,13 +12,14 @@ Self-hosted catalogue of the books, movies, music, games and magazines you own, 
   - CDs and vinyl: MusicBrainz
   - DVDs, Blu-rays and games: UPCitemdb (free tier, 100 lookups per day)
   - Magazines: the ISSN is read from the barcode
-- "Search online" by title. Movie search needs `TMDB_API_KEY` and game search needs `RAWG_API_KEY` (both free).
+- "Search online" by title. Movie and game search need free TMDB / RAWG API keys, entered under ⋯ → Settings.
 - Take your own cover photos. Remote covers are downloaded and stored locally.
 - CSV/JSON import and export. The menu (⋯) explains the CSV format.
 
 ## Run
 
 ```sh
+cp .env.example .env            # optional: break-glass password, API keys
 docker compose up -d --build     # http://<host>:8380 and https://<host>:8443
 ```
 
@@ -32,14 +33,22 @@ Browsers only allow the camera on HTTPS pages. Open `https://<host>:8443` on you
 
 Tip: use "Add to Home Screen" so it works like an app.
 
-### Configuration (environment variables)
+### Settings, secrets and passwords
+
+- **In the app (⋯ → Settings):** lookup API keys (TMDB for movie search, RAWG for game search, optional Google Books) and the app password. Keys are tested when you save them and are never shown again in full.
+- **`.env`** (copy from `.env.example`, never committed): secrets for the server.
+  - `BREAK_GLASS_PASSWORD` is always accepted at the login prompt, even after a password was set in the app. Use it if you forget the app password, then set a new one under Settings.
+  - API keys can also be put here. A key in `.env` wins over the app and is shown read-only there.
+- **`docker-compose.yml`:** deployment only (ports, certificate hostnames, data volume).
+
+After editing `.env` or `docker-compose.yml`, run `docker compose up -d`.
+
+The login prompt is the browser's own dialog. Any username works; only the password is checked. Set a password before making the app reachable from outside your home network.
+
+### Deployment options (`docker-compose.yml`)
 
 | Variable | Purpose |
 |---|---|
-| `APP_PASSWORD` | Require a password (any username). Set this before exposing the app beyond your LAN. |
 | `TLS_HOSTNAMES` | Extra names/IPs for the self-signed certificate |
 | `TLS_CERT`, `TLS_KEY` | Use your own certificate files |
-| `TMDB_API_KEY`, `TMDB_LANGUAGE` | Movie/TV title search (themoviedb.org) |
-| `RAWG_API_KEY` | Video game title search (rawg.io) |
-| `GOOGLE_BOOKS_API_KEY` | Avoids the shared anonymous Google Books quota |
 | `HTTP_PORT`, `HTTPS_PORT`, `DATA_DIR` | Ports and data location |
