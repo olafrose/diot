@@ -120,10 +120,15 @@ function findSimilar(ref, excludeId = null) {
       if (ref.barcode && r.barcode === ref.barcode) return false; // exact copies are reported separately
       if (ref.work_id && r.work_id === ref.work_id) return true;
       if (r.type !== ref.type || !key) return false;
-      if (titleKey(r.title) === key) return creatorsCompatible(r);
-      // Books often differ only in subtitle between editions; require a shared author for that.
-      return r.type === 'book' && words.size > 0 && main === mainTitleKey(r.title) &&
-        creatorWords(r.creator).size > 0 && creatorsCompatible(r);
+      const rKey = titleKey(r.title);
+      if (rKey === key) return creatorsCompatible(r);
+      // Some editions drop the subtitle ("Sapiens" vs "Sapiens: A Brief History…"). Only accept that
+      // when one of the two has no subtitle at all: "Series: Book 1" and "Series: Book 2" by the same
+      // author are different books. And if the catalogue knows both works and they differ, trust it.
+      const oneLacksSubtitle = key === main || rKey === mainTitleKey(r.title);
+      const knownDifferentWorks = ref.work_id && r.work_id && ref.work_id !== r.work_id;
+      return r.type === 'book' && words.size > 0 && main === mainTitleKey(r.title) && oneLacksSubtitle &&
+        !knownDifferentWorks && creatorWords(r.creator).size > 0 && creatorsCompatible(r);
     })
     .sort(SORTERS.title)
     .map(publicItem);
