@@ -672,6 +672,32 @@ $('#removePasswordBtn').addEventListener('click', async () => {
   }
 });
 
+function restoreMessage(html, warn = false) {
+  const box = $('#restoreMessage');
+  box.innerHTML = html;
+  box.classList.toggle('hidden', !html);
+  box.classList.toggle('warn', warn);
+}
+
+$('#restoreInput').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  if (!confirm(`Restore “${file.name}”?\n\nThis replaces ALL items, covers, API keys and the password with the contents of the backup.`)) return;
+  restoreMessage('Restoring…');
+  try {
+    const res = await api('/api/restore', { method: 'POST', body: file, headers: { 'Content-Type': 'application/zip' } });
+    const when = res.createdAt ? new Date(res.createdAt).toLocaleString() : 'unknown date';
+    restoreMessage(`Restored ${res.items} items and ${res.covers} covers from the backup of ${esc(when)}.
+      ${res.passwordSet ? 'The password from the backup is now active – your browser will ask for it.' : ''}
+      Reloading…`);
+    setTimeout(() => location.reload(), 3000);
+  } catch (err) {
+    restoreMessage(`Restore failed, nothing was changed: ${esc(err.message)}`, true);
+  }
+});
+$('#settingsBtn').addEventListener('click', () => restoreMessage(''));
+
 // ---------- Start ----------
 
 api('/api/config').then((c) => {

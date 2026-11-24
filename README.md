@@ -8,7 +8,7 @@ Self-hosted catalogue of the books, movies, music, games and magazines you own, 
   - 🆕 **Not in your collection**: details are looked up online, and you can add it with one tap
 - Search by title, author or ISBN. Matching ignores accents and case.
 - Lookup sources:
-  - Books: Open Library, then Google Books
+  - Books: Open Library, Google Books (needs a free API key in practice), K10plus (German libraries)
   - CDs and vinyl: MusicBrainz
   - DVDs, Blu-rays and games: UPCitemdb (free tier, 100 lookups per day)
   - Magazines: the ISSN is read from the barcode
@@ -25,7 +25,24 @@ docker compose up -d --build     # http://<host>:8380 and https://<host>:8443
 
 Or without Docker (Node 20+): `npm install && npm start`.
 
-Your data lives in the `mediacollection_media-data` Docker volume (the name is from before the app was renamed) (`/data`: SQLite DB, covers, TLS cert). Use **Export JSON** from the menu as a backup.
+Your data lives in the `mediacollection_media-data` Docker volume (`/data`: SQLite DB, covers, TLS cert). The volume name is from before the app was renamed.
+
+### Backup and restore
+
+A full backup is a ZIP containing all items, cover images, API keys (including those from `.env`) and the app password hash. Create one on the server:
+
+```sh
+docker exec diot node backup.js > diot-backup-$(date +%F).zip
+chmod 600 diot-backup-*.zip     # it contains your API keys
+```
+
+Keep it somewhere other than this server. To restore, go to ⋯ → Settings → Backup in the app (on a fresh install too). A restore replaces everything. Afterwards the password from the backup applies; the break-glass password from `.env` keeps working. Before restoring, the app saves the current state to `/data/backups/pre-restore-*.zip` (the last 5 are kept), so a wrong restore can be undone by restoring that file:
+
+```sh
+docker cp diot:/data/backups/<file>.zip .
+```
+
+The CSV/JSON export in the menu contains only the items, without covers or settings. It's meant for spreadsheets, not for backups.
 
 ### Camera and HTTPS
 

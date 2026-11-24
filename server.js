@@ -6,11 +6,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import express from 'express';
+import { createBackup, readBackup } from './lib/backup.js';
 import { ensureCert } from './lib/cert.js';
 import { codeKind, creatorWords, fold, mainTitleKey, normalizeCode, titleKey } from './lib/codes.js';
 import { USER_AGENT, enabledProviders, lookupCode, openLibraryWorkId, searchGames, searchMovies, searchOnline } from './lib/lookup.js';
 import {
-  SETTINGS, checkAppPassword, describeSettings, fromEnv, hasAppPassword, initSettings, setAppPassword, setSetting,
+  SETTINGS, checkAppPassword, describeSettings, fromEnv, hasAppPassword, initSettings, replaceSettings, setAppPassword,
+  setSetting,
 } from './lib/settings.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -427,6 +429,63 @@ app.post('/api/import', express.text({ type: ['text/*', 'application/csv'], limi
   })();
   backfillWorkIds(ids);
   res.json({ imported: ids.length, skipped });
+});
+
+// ---------- Restore a full backup (created with `node backup.js`) ----------
+
+const insertItemWithId = db.prepare(`
+  INSERT INTO items (id, type, title, creator, year, format, barcode, publisher, issue, cover_url, location, notes,
+    work_id, search_text, created_at, updated_at)
+  VALUES (@id, @type, @title, @creator, @year, @format, @barcode, @publisher, @issue, @cover_url, @location, @notes,
+    @work_id, @search_text, @created_at, @updated_at)
+`);
+
+// Before a restore overwrites everything, keep the current state so a wrong file can be undone.
+function savePreRestoreBackup() {
+  const dir = path.join(DATA_DIR, 'backups');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = `pre-restore-${new Date().toISOString().replace(/[:.]/g, '-')}.zip`;
+  fs.writeFileSync(path.join(dir, file), createBackup(db, COVER_DIR).buffer, { mode: 0o600 });
+  const old = fs.readdirSync(dir).filter((f) => f.startsWith('pre-restore-')).sort().slice(0, -5);
+  for (const f of old) fs.rmSync(path.join(dir, f), { force: true });
+  return file;
+}
+
+app.post('/api/restore', express.raw({ type: () => true, limit: '500mb' }), (req, res) => {
+  if (!Buffer.isBuffer(req.body) || !req.body.length) throw httpError(400, 'No backup file received');
+  let backup;
+  try {
+    backup = readBackup(req.body);
+  } catch (e) {
+    throw httpError(400, e.message);
+  }
+  const { manifest, covers } = backup;
+  const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
+  const items = manifest.items.map((raw, i) => {
+    try {
+      return { ...cleanItem(raw), id: Number(raw.id) || null, created_at: raw.created_at || now, updated_at: raw.updated_at || now };
+    } catch (e) {
+      throw httpError(400, `Item ${i + 1} in the backup is invalid: ${e.message}`);
+    }
+  });
+
+  const safetyCopy = savePreRestoreBackup();
+  db.transaction(() => {
+    db.prepare('DELETE FROM items').run();
+    for (const it of items) insertItemWithId.run(it);
+    replaceSettings(manifest.settings);
+  })();
+  for (const f of fs.readdirSync(COVER_DIR)) fs.rmSync(path.join(COVER_DIR, f), { force: true });
+  for (const [name, data] of covers) fs.writeFileSync(path.join(COVER_DIR, name), data);
+  verifiedHeaders.clear(); // the password may have changed with the restored settings
+
+  res.json({
+    items: items.length,
+    covers: covers.length,
+    createdAt: manifest.createdAt,
+    passwordSet: hasAppPassword(),
+    safetyCopy,
+  });
 });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));

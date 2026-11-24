@@ -161,6 +161,17 @@
         <button class="primary">Set password</button>
       </div>
     </form>
+    <section id="backupSection">
+      <h3>Backup</h3>
+      <p class="hint">Restore a full backup (items, covers, API keys and password). It <strong>replaces everything</strong>
+        currently in the app. A copy of the current state is saved on the server first.<br>
+        Backups are created on the server: <code>docker exec diot node backup.js &gt; diot-backup.zip</code></p>
+      <div id="restoreMessage" class="banner hidden"></div>
+      <div class="row actions">
+        <span class="spacer"></span>
+        <label class="btn">⬆️ Restore backup…<input id="restoreInput" type="file" accept=".zip,application/zip" hidden></label>
+      </div>
+    </section>
   </dialog>
 
   <div id="toast" class="toast hidden"></div>

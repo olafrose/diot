@@ -7,7 +7,7 @@ RUN npm ci --omit=dev
 FROM node:20-bookworm-slim
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
-COPY package.json server.js ./
+COPY package.json server.js backup.js ./
 COPY lib ./lib
 COPY public ./public
 ENV DATA_DIR=/data HTTP_PORT=8380 HTTPS_PORT=8443
