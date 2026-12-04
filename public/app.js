@@ -638,8 +638,12 @@ function renderAccess(a) {
   updateViewFields();
 }
 
+// The viewer password field is disabled while hidden, so a leftover value can't block saving with an invisible validation error.
 function updateViewFields() {
-  $('#readerPasswordField').classList.toggle('hidden', $('#viewForm').viewAccess.value !== 'password');
+  const vf = $('#viewForm');
+  const needed = vf.viewAccess.value === 'password';
+  $('#readerPasswordField').classList.toggle('hidden', !needed);
+  vf.readerPassword.disabled = !needed;
 }
 $('#viewForm').addEventListener('change', updateViewFields);
 
@@ -713,7 +717,8 @@ $('#viewForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const { viewAccess, readerPassword } = e.target.elements;
   try {
-    renderSettings(await api('/api/settings/access', { method: 'PUT', body: { viewAccess: viewAccess.value, readerPassword: readerPassword.value } }));
+    const body = { viewAccess: viewAccess.value, readerPassword: viewAccess.value === 'password' ? readerPassword.value : '' };
+    renderSettings(await api('/api/settings/access', { method: 'PUT', body }));
     accessMessage('Saved.');
     loadSession();
   } catch (err) {
