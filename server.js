@@ -208,7 +208,7 @@ app.use((req, res, next) => {
   if (!/^\/(api|covers)\//.test(req.path) || ['/api/session', '/api/login', '/api/logout'].includes(req.path)) return next();
   const role = roleOf(req);
   if (!role) throw httpError(401, 'Please log in');
-  const adminOnly = req.method !== 'GET' || req.path.startsWith('/api/settings');
+  const adminOnly = req.method !== 'GET' || req.path.startsWith('/api/settings') || req.path === '/api/backup'; // backups hold API keys
   if (adminOnly && role !== 'admin') throw httpError(403, 'Only the admin can do this. Log in as admin under ⋯.');
   next();
 });
@@ -470,7 +470,12 @@ app.post('/api/import', express.text({ type: ['text/*', 'application/csv'], limi
   res.json({ imported: ids.length, skipped });
 });
 
-// ---------- Restore a full backup (created with `node backup.js`) ----------
+// ---------- Full backup download and restore (same format as `node backup.js`) ----------
+
+app.get('/api/backup', (req, res) => {
+  const { buffer } = createBackup(db, COVER_DIR);
+  res.set('Cache-Control', 'no-store').attachment(`diot-backup-${new Date().toISOString().slice(0, 10)}.zip`).type('application/zip').send(buffer);
+});
 
 const insertItemWithId = db.prepare(`
   INSERT INTO items (id, type, title, creator, year, format, barcode, publisher, issue, cover_url, location, notes,

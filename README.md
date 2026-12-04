@@ -30,7 +30,7 @@ Your data lives in the `mediacollection_media-data` Docker volume (`/data`: SQLi
 
 ### Backup and restore
 
-A full backup is a ZIP containing all items, cover images, API keys (including those from `.env`) and the access settings (password hashes). Create one on the server:
+A full backup is a ZIP containing all items, cover images, API keys (including those from `.env`) and the access settings (password hashes). As admin, download one under ⋯ → Settings → Backup, or create one on the server (e.g. from a cron job):
 
 ```sh
 docker exec diot node backup.js > diot-backup-$(date +%F).zip

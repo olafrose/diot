@@ -132,7 +132,7 @@
       <button id="loginBtn">🔑 Log in as admin</button>
       <button id="settingsBtn" class="admin-only">⚙️ Settings</button>
       <a class="btn" href="/api/export?format=csv">⬇️ Export CSV (Excel)</a>
-      <a class="btn" href="/api/export?format=json">⬇️ Export JSON (backup)</a>
+      <a class="btn" href="/api/export?format=json">⬇️ Export JSON</a>
       <label class="btn admin-only">⬆️ Import CSV / JSON<input id="importInput" type="file" accept=".csv,.json,text/csv,application/json" hidden></label>
       <p class="hint">CSV columns: type, title, creator, year, format, barcode, publisher, issue, location, notes.
         Type is one of book, movie, music, game, magazine, other.</p>
@@ -197,11 +197,13 @@
     </section>
     <section id="backupSection">
       <h3>Backup</h3>
-      <p class="hint">Restore a full backup (items, covers, API keys and access settings). It <strong>replaces everything</strong>
-        currently in the app. A copy of the current state is saved on the server first.<br>
-        Backups are created on the server: <code>docker exec diot node backup.js &gt; diot-backup.zip</code></p>
+      <p class="hint">A full backup is a ZIP with all items, covers, API keys and access settings (password hashes).
+        It contains your API keys, so keep it somewhere private, not on this server.</p>
+      <p class="hint">Restoring a backup <strong>replaces everything</strong> currently in the app.
+        A copy of the current state is saved on the server first.</p>
       <div id="restoreMessage" class="banner hidden"></div>
       <div class="row actions">
+        <a class="btn" href="/api/backup" download>⬇️ Download backup</a>
         <span class="spacer"></span>
         <label class="btn">⬆️ Restore backup…<input id="restoreInput" type="file" accept=".zip,application/zip" hidden></label>
       </div>
