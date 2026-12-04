@@ -37,7 +37,7 @@
     <p id="empty" class="empty hidden"></p>
   </main>
 
-  <button id="addBtn" class="fab" aria-label="Add item">＋</button>
+  <button id="addBtn" class="fab admin-only" aria-label="Add item">＋</button>
 
   <!-- Scanner -->
   <dialog id="scanDlg" class="sheet">
@@ -77,7 +77,7 @@
       <div id="formWarning" class="banner warn hidden"></div>
       <div class="cover-edit">
         <img id="coverPreview" alt="">
-        <div>
+        <div class="admin-only">
           <label class="btn">📷 Cover photo<input id="coverInput" type="file" accept="image/*" capture="environment" hidden></label>
           <button type="button" id="coverClear" class="link">Remove cover</button>
         </div>
@@ -88,13 +88,13 @@
       <label>Barcode / ISBN
         <span class="inline">
           <input name="barcode" inputmode="numeric" autocomplete="off">
-          <button type="button" id="lookupBtn">Look up</button>
+          <button type="button" id="lookupBtn" class="admin-only">Look up</button>
         </span>
       </label>
       <label>Title *
         <span class="inline">
           <input name="title" required autocomplete="off">
-          <button type="button" id="searchOnlineBtn">Search online</button>
+          <button type="button" id="searchOnlineBtn" class="admin-only">Search online</button>
         </span>
       </label>
       <div id="onlineResults" class="candidates"></div>
@@ -113,10 +113,10 @@
       <input type="hidden" name="work_id">
       <p id="formStatus" class="hint"></p>
       <div class="row actions">
-        <button type="button" id="deleteBtn" class="danger">Delete</button>
+        <button type="button" id="deleteBtn" class="danger admin-only">Delete</button>
         <span class="spacer"></span>
-        <button type="button" data-close>Cancel</button>
-        <button type="submit" class="primary" id="saveBtn">Save</button>
+        <button type="button" id="cancelBtn" data-close>Cancel</button>
+        <button type="submit" class="primary admin-only" id="saveBtn">Save</button>
       </div>
     </form>
   </dialog>
@@ -128,14 +128,32 @@
       <button class="icon-btn" data-close aria-label="Close">✕</button>
     </div>
     <div class="menu">
-      <button id="settingsBtn">⚙️ Settings</button>
+      <p id="sessionInfo" class="hint"></p>
+      <button id="loginBtn">🔑 Log in as admin</button>
+      <button id="settingsBtn" class="admin-only">⚙️ Settings</button>
       <a class="btn" href="/api/export?format=csv">⬇️ Export CSV (Excel)</a>
       <a class="btn" href="/api/export?format=json">⬇️ Export JSON (backup)</a>
-      <label class="btn">⬆️ Import CSV / JSON<input id="importInput" type="file" accept=".csv,.json,text/csv,application/json" hidden></label>
+      <label class="btn admin-only">⬆️ Import CSV / JSON<input id="importInput" type="file" accept=".csv,.json,text/csv,application/json" hidden></label>
       <p class="hint">CSV columns: type, title, creator, year, format, barcode, publisher, issue, location, notes.
         Type is one of book, movie, music, game, magazine, other.</p>
       <div id="providers" class="hint"></div>
+      <button id="logoutBtn">Log out</button>
     </div>
+  </dialog>
+
+  <!-- Login -->
+  <dialog id="loginDlg" class="sheet">
+    <form id="loginForm">
+      <div class="sheet-head">
+        <h2>Log in</h2>
+        <button type="button" id="loginClose" class="icon-btn" data-close aria-label="Close">✕</button>
+      </div>
+      <p id="loginHint" class="hint"></p>
+      <input name="username" autocomplete="username" value="DIOT" hidden>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <p id="loginError" class="hint"></p>
+      <div class="row actions"><span class="spacer"></span><button class="primary">Log in</button></div>
+    </form>
   </dialog>
 
   <!-- Settings -->
@@ -150,20 +168,36 @@
       <div id="settingsWarnings" class="banner warn hidden"></div>
       <div class="row actions"><span class="spacer"></span><button class="primary">Save</button></div>
     </form>
-    <form id="passwordForm">
-      <h3>Password</h3>
-      <p id="passwordStatus" class="hint"></p>
-      <label>New password<input name="password" type="password" autocomplete="new-password" minlength="6"></label>
-      <label>Repeat new password<input name="repeat" type="password" autocomplete="new-password"></label>
-      <div class="row actions">
-        <button type="button" id="removePasswordBtn" class="danger">Remove password</button>
-        <span class="spacer"></span>
-        <button class="primary">Set password</button>
-      </div>
-    </form>
+    <section id="accessSection">
+      <h3>Access</h3>
+      <p id="accessStatus" class="hint"></p>
+      <div id="accessMessage" class="banner hidden"></div>
+      <form id="passwordForm">
+        <h4>Admin password</h4>
+        <p class="hint">The admin can add, change and delete items, import, restore backups and change settings.</p>
+        <label>New admin password<input name="password" type="password" autocomplete="new-password" minlength="6"></label>
+        <label>Repeat new admin password<input name="repeat" type="password" autocomplete="new-password"></label>
+        <div class="row actions">
+          <button type="button" id="removePasswordBtn" class="danger">Remove admin password</button>
+          <span class="spacer"></span>
+          <button class="primary">Set admin password</button>
+        </div>
+      </form>
+      <form id="viewForm">
+        <h4>Who can view the collection?</h4>
+        <p class="hint">Viewers can search, scan and export, but not change anything or see the settings.</p>
+        <fieldset id="viewFields">
+          <label class="choice"><input type="radio" name="viewAccess" value="admin"> Only the admin</label>
+          <label class="choice"><input type="radio" name="viewAccess" value="password"> Anyone with the viewer password</label>
+          <label class="choice"><input type="radio" name="viewAccess" value="open"> Everyone, without a password</label>
+          <label id="readerPasswordField">Viewer password<input name="readerPassword" type="password" autocomplete="new-password" minlength="6"></label>
+          <div class="row actions"><span class="spacer"></span><button class="primary">Save</button></div>
+        </fieldset>
+      </form>
+    </section>
     <section id="backupSection">
       <h3>Backup</h3>
-      <p class="hint">Restore a full backup (items, covers, API keys and password). It <strong>replaces everything</strong>
+      <p class="hint">Restore a full backup (items, covers, API keys and access settings). It <strong>replaces everything</strong>
         currently in the app. A copy of the current state is saved on the server first.<br>
         Backups are created on the server: <code>docker exec diot node backup.js &gt; diot-backup.zip</code></p>
       <div id="restoreMessage" class="banner hidden"></div>

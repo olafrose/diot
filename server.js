@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -6,13 +5,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import express from 'express';
+import { adminPasswordSet, clearSessionCookie, hasSession, initAuth, roleForPassword, roleOf, setSessionCookie } from './lib/auth.js';
 import { createBackup, readBackup } from './lib/backup.js';
 import { ensureCert } from './lib/cert.js';
 import { codeKind, creatorWords, fold, mainTitleKey, normalizeCode, titleKey } from './lib/codes.js';
 import { USER_AGENT, enabledProviders, lookupCode, openLibraryWorkId, searchGames, searchMovies, searchOnline } from './lib/lookup.js';
 import {
-  SETTINGS, checkAppPassword, describeSettings, fromEnv, hasAppPassword, initSettings, replaceSettings, setAppPassword,
-  setSetting,
+  PASSWORD_KEY, READER_PASSWORD_KEY, SETTINGS, VIEW_ACCESS, checkPassword, describeSettings, fromEnv, getViewAccess,
+  hasPassword, initSettings, replaceSettings, setPassword, setSetting, setViewAccess,
 } from './lib/settings.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -20,7 +20,7 @@ const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
 const COVER_DIR = path.join(DATA_DIR, 'covers');
 const HTTP_PORT = Number(process.env.HTTP_PORT || 8380);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT || 8443);
-// Always accepted when set, even after a password was set in the app — so you can't lock yourself out.
+// Always accepted as admin password when set, even after a password was set in the app — so you can't lock yourself out.
 const BREAK_GLASS_PASSWORD = process.env.BREAK_GLASS_PASSWORD || '';
 
 fs.mkdirSync(COVER_DIR, { recursive: true });
@@ -53,6 +53,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS items_work ON items(work_id);
 `);
 initSettings(db);
+initAuth(DATA_DIR, BREAK_GLASS_PASSWORD);
 
 const TYPES = ['book', 'movie', 'music', 'game', 'magazine', 'other'];
 const FIELDS = ['type', 'title', 'creator', 'year', 'format', 'barcode', 'publisher', 'issue', 'cover_url', 'location', 'notes', 'work_id'];
@@ -187,36 +188,50 @@ async function cacheRemoteCover(id) {
 const app = express();
 app.disable('x-powered-by');
 
-// ---------- Login ----------
-// HTTP Basic auth (any username). A password is required as soon as either the in-app
-// password or the break-glass password from .env is set; both are accepted.
-
-function sameSecret(a, b) {
-  const ha = crypto.createHash('sha256').update(a).digest();
-  const hb = crypto.createHash('sha256').update(b).digest();
-  return crypto.timingSafeEqual(ha, hb);
-}
-
-// scrypt is deliberately slow, so remember Authorization headers that already passed.
-const verifiedHeaders = new Set();
-
-app.use((req, res, next) => {
-  if (!BREAK_GLASS_PASSWORD && !hasAppPassword()) return next();
-  const header = req.headers.authorization || '';
-  if (verifiedHeaders.has(header)) return next();
-  const [scheme, value] = header.split(' ');
-  if (scheme === 'Basic' && value) {
-    const pw = Buffer.from(value, 'base64').toString().split(':').slice(1).join(':');
-    if ((BREAK_GLASS_PASSWORD && sameSecret(pw, BREAK_GLASS_PASSWORD)) || (hasAppPassword() && checkAppPassword(pw))) {
-      if (verifiedHeaders.size > 100) verifiedHeaders.clear();
-      verifiedHeaders.add(header);
-      return next();
-    }
-  }
-  res.set('WWW-Authenticate', 'Basic realm="DIOT"').status(401).send('Authentication required');
-});
+// ---------- Login (roles: see lib/auth.js) ----------
 
 app.use(express.json({ limit: '25mb' }));
+
+const hostOf = (url) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return null;
+  }
+};
+
+app.use((req, res, next) => {
+  // Other web apps on the same host count as "same site" for cookies, so refuse changes coming from their pages.
+  if (!['GET', 'HEAD'].includes(req.method) && req.headers.origin && hostOf(req.headers.origin) !== req.headers.host) {
+    throw httpError(403, 'Request from another site refused');
+  }
+  if (!/^\/(api|covers)\//.test(req.path) || ['/api/session', '/api/login', '/api/logout'].includes(req.path)) return next();
+  const role = roleOf(req);
+  if (!role) throw httpError(401, 'Please log in');
+  const adminOnly = req.method !== 'GET' || req.path.startsWith('/api/settings');
+  if (adminOnly && role !== 'admin') throw httpError(403, 'Only the admin can do this. Log in as admin under ⋯.');
+  next();
+});
+
+app.get('/api/session', (req, res) => {
+  res.json({ role: roleOf(req), loggedIn: hasSession(req), adminPassword: adminPasswordSet(), viewAccess: getViewAccess() });
+});
+
+app.post('/api/login', async (req, res) => {
+  const role = roleForPassword(String(req.body?.password ?? ''));
+  if (!role) {
+    await new Promise((r) => setTimeout(r, 1000)); // slow down guessing
+    throw httpError(401, 'Wrong password');
+  }
+  setSessionCookie(res, role);
+  res.json({ role });
+});
+
+app.post('/api/logout', (req, res) => {
+  clearSessionCookie(res);
+  res.status(204).end();
+});
+
 app.use(express.static(path.join(ROOT, 'public')));
 app.use('/covers', express.static(COVER_DIR, { maxAge: '30d', immutable: true }));
 app.get('/vendor/html5-qrcode.min.js', (req, res) =>
@@ -231,7 +246,12 @@ app.get('/api/config', (req, res) => {
 
 const settingsPayload = () => ({
   fields: describeSettings(),
-  password: { set: hasAppPassword(), breakGlass: Boolean(BREAK_GLASS_PASSWORD) },
+  access: {
+    adminPassword: hasPassword(PASSWORD_KEY),
+    breakGlass: Boolean(BREAK_GLASS_PASSWORD),
+    readerPassword: hasPassword(READER_PASSWORD_KEY),
+    viewAccess: getViewAccess(),
+  },
   providers: enabledProviders(),
 });
 
@@ -264,8 +284,27 @@ app.put('/api/settings', async (req, res) => {
 app.put('/api/settings/password', (req, res) => {
   const password = String(req.body?.password ?? '');
   if (password && password.length < 6) throw httpError(400, 'Use at least 6 characters');
-  setAppPassword(password);
-  verifiedHeaders.clear(); // old password must not keep working
+  if (password && checkPassword(READER_PASSWORD_KEY, password)) throw httpError(400, 'Use a different password than the viewer password');
+  setPassword(PASSWORD_KEY, password);
+  setSessionCookie(res, 'admin'); // the new password ends all admin logins, except this one
+  res.json(settingsPayload());
+});
+
+// Body: { viewAccess: 'admin' | 'password' | 'open', readerPassword } – an empty readerPassword keeps the saved one.
+app.put('/api/settings/access', (req, res) => {
+  const viewAccess = req.body?.viewAccess;
+  const readerPassword = String(req.body?.readerPassword ?? '');
+  if (!VIEW_ACCESS.includes(viewAccess)) throw httpError(400, 'Choose who can view the collection');
+  if (!adminPasswordSet() && viewAccess !== 'admin') throw httpError(400, 'Set an admin password first');
+  if (viewAccess === 'password') {
+    if (!readerPassword && !hasPassword(READER_PASSWORD_KEY)) throw httpError(400, 'Enter a viewer password');
+    if (readerPassword && readerPassword.length < 6) throw httpError(400, 'Use at least 6 characters');
+    if (readerPassword && roleForPassword(readerPassword) === 'admin') throw httpError(400, 'Use a different password than the admin password');
+    if (readerPassword) setPassword(READER_PASSWORD_KEY, readerPassword);
+  } else {
+    setPassword(READER_PASSWORD_KEY, ''); // not needed any more, and shouldn't quietly come back into use later
+  }
+  setViewAccess(viewAccess);
   res.json(settingsPayload());
 });
 
@@ -477,13 +516,13 @@ app.post('/api/restore', express.raw({ type: () => true, limit: '500mb' }), (req
   })();
   for (const f of fs.readdirSync(COVER_DIR)) fs.rmSync(path.join(COVER_DIR, f), { force: true });
   for (const [name, data] of covers) fs.writeFileSync(path.join(COVER_DIR, name), data);
-  verifiedHeaders.clear(); // the password may have changed with the restored settings
+  setSessionCookie(res, 'admin'); // the restored admin password may differ; keep the person who restored logged in
 
   res.json({
     items: items.length,
     covers: covers.length,
     createdAt: manifest.createdAt,
-    passwordSet: hasAppPassword(),
+    passwordSet: adminPasswordSet(),
     safetyCopy,
   });
 });

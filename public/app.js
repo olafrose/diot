@@ -30,6 +30,7 @@ const state = {
   items: [],
   locations: new Set(),
   config: null,
+  session: null, // { role: 'admin' | 'reader' | null, loggedIn, adminPassword, viewAccess }
   editing: null, // id of the item in the form, or null for a new one
   coverBlob: null,
   dupConfirmed: false,
@@ -38,6 +39,7 @@ const state = {
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const isAdmin = () => state.session?.role === 'admin';
 const looksLikeCode = (s) => /^[\d\s-]{8,17}[xX]?$/.test(s.trim()) && s.replace(/\D/g, '').length >= 8;
 
 async function api(path, opts = {}) {
@@ -48,6 +50,10 @@ async function api(path, opts = {}) {
     body = JSON.stringify(body);
   }
   const r = await fetch(path, { ...opts, body, headers: { ...headers, ...opts.headers } });
+  if (r.status === 401 && path !== '/api/login') {
+    state.session = { ...state.session, role: null }; // logged out meanwhile, e.g. the password was changed
+    showLogin();
+  }
   if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || `${r.status} ${r.statusText}`);
   return r.status === 204 ? null : r.json();
 }
@@ -121,11 +127,12 @@ async function loadItems() {
     banner.classList.remove('hidden');
     $('#bannerCheck').onclick = () => handleCode(state.q, false);
   } else if (state.q) {
-    banner.innerHTML = `<strong>Nothing matching “${esc(state.q)}”.</strong> <button id="bannerAdd" class="primary">Add it</button>`;
+    banner.innerHTML = `<strong>Nothing matching “${esc(state.q)}”.</strong> <button id="bannerAdd" class="primary admin-only">Add it</button>`;
     banner.classList.remove('hidden');
     $('#bannerAdd').onclick = () => openForm({ title: state.q, type: state.type || 'book' });
   } else {
-    empty.textContent = state.type ? 'Nothing here yet.' : 'Your collection is empty. Scan a barcode or tap ＋ to add your first item.';
+    empty.textContent = state.type ? 'Nothing here yet.'
+      : isAdmin() ? 'Your collection is empty. Scan a barcode or tap ＋ to add your first item.' : 'The collection is empty.';
     empty.classList.remove('hidden');
   }
 }
@@ -261,7 +268,7 @@ function candidateHtml(c) {
 function setResultActions(buttons) {
   const box = $('#resultActions');
   box.innerHTML = '';
-  for (const [label, cls, fn] of buttons) {
+  for (const [label, cls, fn] of buttons.filter(Boolean)) {
     const b = document.createElement('button');
     b.textContent = label;
     b.className = cls;
@@ -301,7 +308,7 @@ async function handleCode(raw, fromScan = true) {
         mag && issues.length ? `Issues you have: <strong>${issues.map(esc).join(', ')}</strong>` : '',
       ) + cardsHtml(check.matches);
     setResultActions([
-      [mag ? '＋ Add this issue' : '＋ Add another copy', '', () => {
+      isAdmin() && [mag ? '＋ Add this issue' : '＋ Add another copy', '', () => {
         const { id, created_at, updated_at, issue, location, notes, ...copy } = check.matches[0];
         dlg.close();
         openForm(copy);
@@ -330,7 +337,7 @@ async function handleCode(raw, fromScan = true) {
        You can still add it by hand${res.errors?.length ? ` <br><small>${res.errors.map(esc).join('; ')}</small>` : ''}.</p>`;
   body.innerHTML = html;
   setResultActions([
-    ['＋ Add to collection', 'primary', () => { dlg.close(); openForm(item); }],
+    isAdmin() && ['＋ Add to collection', 'primary', () => { dlg.close(); openForm(item); }],
     scanNextBtn,
   ]);
 }
@@ -383,7 +390,7 @@ function openForm(item = {}) {
   $('#onlineResults').innerHTML = '';
   $('#formStatus').textContent = '';
   $('#saveBtn').textContent = 'Save';
-  $('#itemTitle').textContent = state.editing ? 'Edit item' : 'Add item';
+  $('#itemTitle').textContent = !isAdmin() ? 'Item' : state.editing ? 'Edit item' : 'Add item';
   $('#deleteBtn').classList.toggle('hidden', !state.editing);
   $('#locationList').innerHTML = [...state.locations].sort().map((l) => `<option value="${esc(l)}">`).join('');
   openDialog($('#itemDlg'));
@@ -601,19 +608,45 @@ function renderSettings(s) {
       </div>`;
     })
     .join('');
-  const { set, breakGlass } = s.password;
-  $('#passwordStatus').innerHTML =
-    (set ? 'A password is set.' : breakGlass ? 'No app password set yet.' : '<strong>No password set</strong> – anyone on your network can open the app.') +
-    (breakGlass
-      ? ' The break-glass password from the <code>.env</code> file also always works, e.g. if you forget this one.'
-      : ' Tip: also set BREAK_GLASS_PASSWORD in the <code>.env</code> file, so you can get back in if you forget this password.');
-  $('#removePasswordBtn').classList.toggle('hidden', !set);
-  $('#passwordForm').reset();
+  renderAccess(s.access);
 }
+
+function accessMessage(html, warn = false) {
+  const box = $('#accessMessage');
+  box.innerHTML = html;
+  box.classList.toggle('hidden', !html);
+  box.classList.toggle('warn', warn);
+}
+
+function renderAccess(a) {
+  state.access = a;
+  const adminSet = a.adminPassword || a.breakGlass;
+  $('#accessStatus').innerHTML = !adminSet
+    ? '<strong>No admin password set</strong> – anyone on your network can view and change everything. ' +
+      'Set one before making the app reachable from outside your home network; then you can also choose who may view it.'
+    : (a.adminPassword ? 'An admin password is set.' : 'No admin password set in the app yet.') +
+      (a.breakGlass
+        ? ' The break-glass password from the <code>.env</code> file always works as admin password too, e.g. if you forget this one.'
+        : ' Tip: also set BREAK_GLASS_PASSWORD in the <code>.env</code> file, so you can get back in if you forget this password.');
+  $('#removePasswordBtn').classList.toggle('hidden', !a.adminPassword);
+  $('#passwordForm').reset();
+  const vf = $('#viewForm');
+  vf.reset();
+  $('#viewFields').disabled = !adminSet;
+  vf.viewAccess.value = a.viewAccess;
+  vf.readerPassword.placeholder = a.readerPassword ? 'saved – leave empty to keep' : '';
+  updateViewFields();
+}
+
+function updateViewFields() {
+  $('#readerPasswordField').classList.toggle('hidden', $('#viewForm').viewAccess.value !== 'password');
+}
+$('#viewForm').addEventListener('change', updateViewFields);
 
 $('#settingsBtn').addEventListener('click', async () => {
   $('#menuDlg').close();
   settingsMessage('');
+  accessMessage('');
   try {
     renderSettings(await api('/api/settings'));
     openDialog($('#settingsDlg'));
@@ -651,24 +684,40 @@ $('#settingsFields').addEventListener('click', (e) => {
 $('#passwordForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const { password, repeat } = e.target.elements;
-  if (password.value !== repeat.value) return settingsMessage("The two passwords don't match.", true);
-  if (!password.value) return settingsMessage('Enter a new password.', true);
+  if (password.value !== repeat.value) return accessMessage("The two passwords don't match.", true);
+  if (!password.value) return accessMessage('Enter a new password.', true);
   try {
-    await api('/api/settings/password', { method: 'PUT', body: { password: password.value } });
-    settingsMessage('Password set. Reloading – your browser will ask for it (any username works).');
-    setTimeout(() => location.reload(), 2000);
+    renderSettings(await api('/api/settings/password', { method: 'PUT', body: { password: password.value } }));
+    accessMessage('Admin password set. You stay logged in on this device; elsewhere the admin has to log in again.');
+    loadSession();
   } catch (err) {
-    settingsMessage(esc(err.message), true);
+    accessMessage(esc(err.message), true);
   }
 });
 
 $('#removePasswordBtn').addEventListener('click', async () => {
-  if (!confirm('Remove the password? Anyone on your network could then open the app.')) return;
+  const warning = state.access?.breakGlass
+    ? 'Remove the admin password? Only the break-glass password from the .env file will then work as admin password.'
+    : 'Remove the admin password? Anyone on your network could then view and change everything.';
+  if (!confirm(warning)) return;
   try {
     renderSettings(await api('/api/settings/password', { method: 'PUT', body: { password: '' } }));
-    settingsMessage('Password removed.');
+    accessMessage('Admin password removed.');
+    loadSession();
   } catch (err) {
-    settingsMessage(esc(err.message), true);
+    accessMessage(esc(err.message), true);
+  }
+});
+
+$('#viewForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { viewAccess, readerPassword } = e.target.elements;
+  try {
+    renderSettings(await api('/api/settings/access', { method: 'PUT', body: { viewAccess: viewAccess.value, readerPassword: readerPassword.value } }));
+    accessMessage('Saved.');
+    loadSession();
+  } catch (err) {
+    accessMessage(esc(err.message), true);
   }
 });
 
@@ -683,13 +732,13 @@ $('#restoreInput').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  if (!confirm(`Restore “${file.name}”?\n\nThis replaces ALL items, covers, API keys and the password with the contents of the backup.`)) return;
+  if (!confirm(`Restore “${file.name}”?\n\nThis replaces ALL items, covers, API keys and access settings (passwords) with the contents of the backup.`)) return;
   restoreMessage('Restoring…');
   try {
     const res = await api('/api/restore', { method: 'POST', body: file, headers: { 'Content-Type': 'application/zip' } });
     const when = res.createdAt ? new Date(res.createdAt).toLocaleString() : 'unknown date';
     restoreMessage(`Restored ${res.items} items and ${res.covers} covers from the backup of ${esc(when)}.
-      ${res.passwordSet ? 'The password from the backup is now active – your browser will ask for it.' : ''}
+      ${res.passwordSet ? 'The passwords from the backup now apply.' : ''}
       Reloading…`);
     setTimeout(() => location.reload(), 3000);
   } catch (err) {
@@ -698,10 +747,59 @@ $('#restoreInput').addEventListener('change', async (e) => {
 });
 $('#settingsBtn').addEventListener('click', () => restoreMessage(''));
 
+// ---------- Login ----------
+
+async function loadSession() {
+  state.session = await api('/api/session');
+  const { role, loggedIn, adminPassword } = state.session;
+  document.body.classList.toggle('reader', role !== 'admin');
+  $('#sessionInfo').textContent = !adminPassword ? ''
+    : role === 'admin' ? 'Logged in as admin.'
+    : `${loggedIn ? 'Logged in as viewer' : 'Viewing without login'} – you can look, but not change anything.`;
+  $('#loginBtn').classList.toggle('hidden', !adminPassword || role === 'admin');
+  $('#logoutBtn').classList.toggle('hidden', !loggedIn);
+  // Viewers see the item form as a read-only detail view.
+  for (const el of form.elements) if (el !== $('#cancelBtn')) el.disabled = role !== 'admin';
+  $('#cancelBtn').textContent = role === 'admin' ? 'Cancel' : 'Close';
+}
+
+function showLogin() {
+  const required = !state.session?.role;
+  for (const dlg of document.querySelectorAll('dialog[open]')) dlg.close();
+  $('#loginForm').reset();
+  $('#loginClose').classList.toggle('hidden', required);
+  $('#loginHint').textContent = required ? 'Enter your password to open the collection.' : 'Enter the admin password to add and change items.';
+  $('#loginError').textContent = '';
+  openDialog($('#loginDlg'));
+}
+
+$('#loginDlg').addEventListener('cancel', (e) => {
+  if (!state.session?.role) e.preventDefault(); // nothing to see without logging in
+});
+$('#loginBtn').addEventListener('click', showLogin);
+$('#loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/login', { method: 'POST', body: { password: e.target.password.value } });
+    location.reload();
+  } catch (err) {
+    $('#loginError').textContent = err.message;
+  }
+});
+$('#logoutBtn').addEventListener('click', async () => {
+  await api('/api/logout', { method: 'POST' }).catch(() => {});
+  location.reload();
+});
+
 // ---------- Start ----------
 
-api('/api/config').then((c) => {
-  state.config = c;
-  renderProviders(c.providers);
-});
-refresh();
+loadSession()
+  .then(() => {
+    if (!state.session.role) return showLogin();
+    api('/api/config').then((c) => {
+      state.config = c;
+      renderProviders(c.providers);
+    });
+    refresh();
+  })
+  .catch((e) => toast(e.message));

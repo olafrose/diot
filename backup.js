@@ -1,4 +1,4 @@
-// Create a full backup (items, covers, API keys, password hash) from the command line.
+// Create a full backup (items, covers, API keys, access settings and password hashes) from the command line.
 //
 //   docker exec diot node backup.js > diot-backup.zip      (from the Docker host)
 //   node backup.js diot-backup.zip                          (without Docker)

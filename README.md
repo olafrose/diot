@@ -15,11 +15,12 @@ Self-hosted catalogue of the books, movies, music, games and magazines you own, 
 - "Search online" by title. Movie and game search need free TMDB / RAWG API keys, entered under ⋯ → Settings.
 - Take your own cover photos. Remote covers are downloaded and stored locally.
 - CSV/JSON import and export. The menu (⋯) explains the CSV format.
+- Two roles: an **admin** who can change everything, and **viewers** who can only look. Both can be password-protected or not (see [Access](#access)).
 
 ## Run
 
 ```sh
-cp .env.example .env            # optional: break-glass password, API keys
+cp .env.example .env            # optional: break-glass admin password, API keys
 docker compose up -d --build     # http://<host>:8380 and https://<host>:8443
 ```
 
@@ -29,14 +30,14 @@ Your data lives in the `mediacollection_media-data` Docker volume (`/data`: SQLi
 
 ### Backup and restore
 
-A full backup is a ZIP containing all items, cover images, API keys (including those from `.env`) and the app password hash. Create one on the server:
+A full backup is a ZIP containing all items, cover images, API keys (including those from `.env`) and the access settings (password hashes). Create one on the server:
 
 ```sh
 docker exec diot node backup.js > diot-backup-$(date +%F).zip
 chmod 600 diot-backup-*.zip     # it contains your API keys
 ```
 
-Keep it somewhere other than this server. To restore, go to ⋯ → Settings → Backup in the app (on a fresh install too). A restore replaces everything. Afterwards the password from the backup applies; the break-glass password from `.env` keeps working. Before restoring, the app saves the current state to `/data/backups/pre-restore-*.zip` (the last 5 are kept), so a wrong restore can be undone by restoring that file:
+Keep it somewhere other than this server. To restore, go to ⋯ → Settings → Backup in the app (on a fresh install too). A restore replaces everything. Afterwards the passwords from the backup apply; the break-glass password from `.env` keeps working. Whoever ran the restore stays logged in as admin. Before restoring, the app saves the current state to `/data/backups/pre-restore-*.zip` (the last 5 are kept), so a wrong restore can be undone by restoring that file:
 
 ```sh
 docker cp diot:/data/backups/<file>.zip .
@@ -52,15 +53,31 @@ Tip: use "Add to Home Screen" so it works like an app.
 
 ### Settings, secrets and passwords
 
-- **In the app (⋯ → Settings):** lookup API keys (TMDB for movie search, RAWG for game search, optional Google Books) and the app password. Keys are tested when you save them and are never shown again in full.
+- **In the app (⋯ → Settings):** lookup API keys (TMDB for movie search, RAWG for game search, optional Google Books) and access (passwords). Keys are tested when you save them and are never shown again in full.
 - **`.env`** (copy from `.env.example`, never committed): secrets for the server.
-  - `BREAK_GLASS_PASSWORD` is always accepted at the login prompt, even after a password was set in the app. Use it if you forget the app password, then set a new one under Settings.
+  - `BREAK_GLASS_PASSWORD` is always accepted as admin password, even after one was set in the app. Use it if you forget the admin password, then set a new one under Settings.
   - API keys can also be put here. A key in `.env` wins over the app and is shown read-only there.
 - **`docker-compose.yml`:** deployment only (ports, certificate hostnames, data volume).
 
 After editing `.env` or `docker-compose.yml`, run `docker compose up -d`.
 
-The login prompt is the browser's own dialog. Any username works; only the password is checked. Set a password before making the app reachable from outside your home network.
+### Access
+
+There are no user accounts, just two roles:
+
+- **Admin**: adds, changes and deletes items, imports, restores backups and changes settings.
+- **Viewer**: searches, scans ("do I own this?") and exports, but can't change anything or open the settings.
+
+Under ⋯ → Settings → Access you choose:
+
+| Admin password | Who can view | Result |
+|---|---|---|
+| none | – | Everyone is admin. Fine at home, not on the internet. |
+| set | Only the admin | Everything needs the admin password (the behaviour before roles existed). |
+| set | Anyone with the viewer password | Family and friends get the viewer password, you keep the admin one. |
+| set | Everyone, without a password | Anyone can browse; logging in as admin (⋯ → Log in as admin) is needed for changes. |
+
+Logins are remembered on the device for 180 days (⋯ → Log out ends them). Changing a password logs out everyone who used the old one, except you on the device where you changed it. Set an admin password before making the app reachable from outside your home network. Logins aren't encrypted over plain HTTP, so use the HTTPS port when you're not at home.
 
 ### Deployment options (`docker-compose.yml`)
 
