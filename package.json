@@ -8,8 +8,8 @@
     "start": "node server.js"
   },
   "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "author": "Olaf Rose",
+  "license": "MIT",
   "type": "module",
   "dependencies": {
     "better-sqlite3": "^12.11.1",

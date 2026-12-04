@@ -86,3 +86,7 @@ Logins are remembered on the device for 180 days (⋯ → Log out ends them). Ch
 | `TLS_HOSTNAMES` | Extra names/IPs for the self-signed certificate |
 | `TLS_CERT`, `TLS_KEY` | Use your own certificate files |
 | `HTTP_PORT`, `HTTPS_PORT`, `DATA_DIR` | Ports and data location |
+
+## License
+
+MIT – see [LICENSE](LICENSE).
